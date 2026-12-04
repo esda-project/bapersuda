@@ -20,6 +20,12 @@ Pembatalan total: kembalikan `index.html` lama dari Git (SQL 13 tidak perlu diba
 - Tanggal bawaan LRA memakai jam UTC (pukul 00–07 WIB menampilkan kemarin) → kini memakai tanggal lokal; dan untuk TA selain tahun berjalan bawaannya 31 Des (tahun lampau) / 31 Jan (tahun depan); tanggal dibatasi ke dalam tahun anggaran.
 - Widget Anggaran Kas di dashboard menentukan "triwulan berjalan" dari tanggal hari ini; kini mengikuti tahun anggaran yang dipilih.
 
+## Perbaikan kontras mode gelap (revisi 2)
+Penyebab teks tak terbaca: banyak warna di kode ditulis tetap (hardcoded) sehingga tidak ikut berubah saat mode gelap, misalnya teks biru/kuning/abu tua di atas latar gelap, dan baris grup menu Kinerja yang berlatar putih kebiruan padahal teksnya ikut tema (terang-di-atas-terang, kontras 1,0:1).
+Yang dilakukan: baris Kinerja dan baris pratinjau Import kini memakai latar mengikuti tema; 33 warna teks tetap dipetakan ke versi lebih terang khusus mode gelap (semua >= 5:1); teks grafik SVG, lencana, sidebar, dan tombol aktif disesuaikan. Pasangan teks gelap di atas latar pastel yang memang serasi (kotak peringatan hijau/kuning/merah) sengaja tidak diubah.
+Diukur dengan browser sungguhan (Chromium): sebelum 59 teks berkontras rendah (di bawah 4,5:1), sesudah 0, pada semua menu, semua tahapan, semua jendela dialog, dan setelah mengklik tab/filter; juga di lebar HP 390px. Mode terang tidak memburuk (temuan 19 menjadi 15). Pencetakan memakai halaman putih terpisah sehingga tidak terpengaruh.
+Catatan: mode terang masih punya beberapa teks hijau/kuning di atas putih sekitar 3:1 yang sudah ada sejak versi lama; belum saya ubah karena permintaan ini khusus mode gelap.
+
 ## Yang perlu Anda ketahui
 - Saya mengujinya dengan simulasi browser + database palsu (80 pemeriksaan lulus, termasuk perbandingan 12 menu dengan versi lama; 1 pemeriksaan pembanding LRA hanya "gagal" karena targetnya terlalu sempit — saya cek manual: selisihnya memang hanya baris A.1 dan baris TOTAL pada kolom Bln Lalu/Bln Ini). **Belum** dilihat di browser sungguhan: periksa tampilan visual, terutama di HP, dan coba cetak LRA sekali.
 - Keamanan sebenarnya ada di **RLS Supabase**, bukan di kode halaman. Jalankan `14_cek_keamanan.sql` secara berkala.
