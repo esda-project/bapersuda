@@ -26067,10 +26067,7 @@ function openPrintWindow(htmlContent, title) {
     <div style="padding:10px 16px" id="printWrap">
       ${htmlContent}
     </div>
-    <div class="no-print" style="position:fixed;bottom:16px;right:16px;display:flex;gap:8px;z-index:999">
-      <button onclick="window.print()" style="padding:10px 22px;background:#1a56db;color:#fff;border:none;border-radius:7px;font-size:14px;font-weight:600;cursor:pointer">🖨️ Cetak / Simpan PDF</button>
-      <button onclick="window.close()" style="padding:10px 16px;background:#e2e8f0;color:#1a202c;border:none;border-radius:7px;font-size:13px;cursor:pointer">✕ Tutup</button>
-    </div>
+    ${sgxPrintToolbar()}
   </body></html>`);
   w.document.close();
 }
@@ -29105,10 +29102,7 @@ function cetakKinerja() {
   w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Laporan Kinerja — ${data.label}</title>
     <style>${getSlidePrintCSS()}</style></head><body>
     ${html}
-    <div class="no-print" style="position:fixed;bottom:16px;right:16px;display:flex;gap:8px;z-index:999">
-      <button onclick="window.print()" style="padding:10px 22px;background:#1a56db;color:#fff;border:none;border-radius:7px;font-size:14px;font-weight:600;cursor:pointer">🖨️ Cetak / Simpan PDF</button>
-      <button onclick="window.close()" style="padding:10px 16px;background:#e2e8f0;color:#1a202c;border:none;border-radius:7px;font-size:13px;cursor:pointer">✕ Tutup</button>
-    </div>
+    ${sgxPrintToolbar()}
   </body></html>`);
   w.document.close();
 }
@@ -35133,11 +35127,125 @@ async function sgRwBatal(id) {
     try { var out = expr(); return i === s.length ? out : NaN; } catch (e) { return NaN; }
   }
 
+
+  /* ======================================================================
+     6. HASIL CETAK: ukuran & jenis huruf lebih terbaca, dapat diatur di jendela pratinjau
+     ====================================================================== */
+  var FF = {
+    arial: 'Arial,Helvetica,"Liberation Sans","Nimbus Sans",sans-serif',
+    verdana: 'Verdana,Geneva,"DejaVu Sans",sans-serif',
+    tahoma: 'Tahoma,"Segoe UI",Verdana,sans-serif',
+    calibri: 'Calibri,Carlito,"Segoe UI",Arial,sans-serif',
+    times: '"Times New Roman",Times,"Liberation Serif",serif'
+  };
+  function printPrefs() {
+    var p = { fs: 1, ff: 'arial' };
+    try { var o = JSON.parse(localStorage.getItem('sg-print-prefs') || 'null'); if (o) { if (o.fs >= .8 && o.fs <= 1.3) p.fs = o.fs; if (FF[o.ff]) p.ff = o.ff; } } catch (e) {}
+    return p;
+  }
+  function printCSS() {
+    var pr = printPrefs();
+    return [
+      ':root{--fs:' + pr.fs + ';--ff:' + FF[pr.ff] + '}',
+      '*{box-sizing:border-box;margin:0;padding:0}',
+      'body{font-family:var(--ff);font-size:calc(11pt*var(--fs));line-height:1.35;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+      'h1{font-size:calc(16pt*var(--fs));font-weight:700;margin-bottom:4px}h2{font-size:calc(14pt*var(--fs));font-weight:700;margin-bottom:8px}h3{font-size:calc(12pt*var(--fs));font-weight:700;margin-bottom:6px}',
+      'table{width:100%;border-collapse:collapse;margin-bottom:12px}',
+      'th,td{border:1px solid #6b7280;padding:4px 6px;font-size:calc(10pt*var(--fs));line-height:1.3;vertical-align:top;color:#000}',
+      'th{background:#e3eaf5;font-weight:700;text-align:left}',
+      'thead{display:table-header-group}tr{page-break-inside:avoid}',
+      'td.right,th.right{text-align:right}td.center,th.center{text-align:center}',
+      'td.right,td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}',
+      'td.mono{font-family:var(--ff);font-size:calc(9.5pt*var(--fs))}',
+      '.section{margin-bottom:20px}',
+      '.print-header{text-align:center;margin-bottom:14px;border-bottom:2px solid #1a3d8f;padding-bottom:9px}',
+      '.print-header .app-name{font-size:calc(16pt*var(--fs));font-weight:700;color:#1a3d8f}',
+      '.print-header .app-sub{font-size:calc(10pt*var(--fs));color:#222;margin-top:2px}',
+      '.print-header .doc-title{font-size:calc(14pt*var(--fs));font-weight:700;margin-top:7px}',
+      '.print-header .doc-info{font-size:calc(10pt*var(--fs));color:#222;margin-top:3px}',
+      '.stat-row{display:flex;gap:14px;margin-bottom:12px;flex-wrap:wrap}',
+      '.stat-box{border:1px solid #6b7280;border-radius:4px;padding:7px 12px;min-width:140px}',
+      '.stat-box .lbl{font-size:calc(9.5pt*var(--fs));color:#222;text-transform:uppercase;letter-spacing:.4px}',
+      '.stat-box .val{font-size:calc(14pt*var(--fs));font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}',
+      '.badge{display:inline-block;padding:1px 6px;border-radius:10px;font-size:calc(9pt*var(--fs));font-weight:700}',
+      '.badge-blue{background:#ebf2ff;color:#1e3a8a;border:1px solid #93b0ec}.badge-orange{background:#fffbeb;color:#7c3a06;border:1px solid #e0a52a}',
+      '.badge-green{background:#e6faf8;color:#065f46;border:1px solid #6cc9bf}.badge-red{background:#fef2f2;color:#991b1b;border:1px solid #f09a9a}',
+      '.total-row td{font-weight:700;background:#e3eaf5!important}',
+      '.page-break{page-break-before:always}',
+      '.sign-area{margin-top:28px;display:flex;justify-content:flex-end;page-break-inside:avoid}',
+      '.sign-box{text-align:center;min-width:230px}',
+      '.sign-box .sign-title{font-size:calc(11pt*var(--fs));color:#000}',
+      '.sign-box .sign-name{margin-top:54px;font-weight:700;border-top:1px solid #000;padding-top:4px;font-size:calc(11pt*var(--fs))}',
+      '.sign-box .sign-nip{font-size:calc(10.5pt*var(--fs));color:#000}',
+      '.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;font-size:calc(10.5pt*var(--fs))}',
+      '.info-grid .lbl{color:#222}.info-grid .val{font-weight:700}',
+      '.section-title{font-size:calc(11pt*var(--fs));font-weight:700;background:#e3eaf5;padding:5px 8px;border:1px solid #6b7280;border-bottom:none}',
+      '[style*="font-size:9px"],[style*="font-size:10px"]{font-size:calc(9.5pt*var(--fs))!important}[style*="font-size:11px"]{font-size:calc(10pt*var(--fs))!important}',
+      'svg text[font-size="11"]{font-size:calc(12.5px*var(--fs))}svg text[font-size="10"]{font-size:calc(11.5px*var(--fs))}',
+      '[style*="color:#94a3b8" i],[style*="color:#64748b" i],[style*="color:#666" i]{color:#333!important}',
+      '@media print{@page{margin:12mm 10mm;size:A4 landscape}th,td{padding:3px 5px}.no-print{display:none!important}}'
+    ].join('\n');
+  }
+  function slideCSS() {
+    var pr = printPrefs(), z = function (n) { return 'calc(' + n + 'px*var(--fs))'; };
+    return [
+      ':root{--fs:' + pr.fs + ';--ff:' + FF[pr.ff] + '}',
+      '*{box-sizing:border-box;margin:0;padding:0}',
+      'body{font-family:var(--ff);background:#64748b;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+      '.slide{width:1120px;min-height:630px;background:#fff;margin:0 auto 24px;padding:50px 60px 64px;position:relative;box-shadow:0 4px 20px rgba(0,0,0,.25)}',
+      '.slide .kop{font-size:' + z(14) + ';font-weight:700;color:#1a3d8f;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px}',
+      '.slide h1{font-size:' + z(34) + ';font-weight:700;color:#0f172a;margin-bottom:10px}',
+      '.slide h2{font-size:' + z(25) + ';font-weight:700;color:#1a3d8f;margin-bottom:16px}',
+      '.slide .sub{font-size:' + z(17) + ';color:#334155;margin-bottom:20px}',
+      '.slide .foot{position:absolute;bottom:20px;left:60px;right:60px;display:flex;justify-content:space-between;font-size:' + z(12) + ';color:#475569;border-top:1px solid #94a3b8;padding-top:9px}',
+      '.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px}',
+      '.stat-card{border:1px solid #94a3b8;border-radius:10px;padding:16px;background:#f8fafc}',
+      '.stat-card .lbl{font-size:' + z(13) + ';color:#334155;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}',
+      '.stat-card .val{font-size:' + z(23) + ';font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums}',
+      '.narasi-box{font-size:' + z(17) + ';line-height:1.75;color:#0f172a;background:#f8fafc;border-left:4px solid #1a3d8f;padding:18px 22px;border-radius:6px}',
+      'table{width:100%;border-collapse:collapse;font-size:' + z(13.5) + '}',
+      'th,td{border:1px solid #94a3b8;padding:6px 8px;text-align:left;color:#000;vertical-align:top}',
+      'td.right,td.mono{font-variant-numeric:tabular-nums}',
+      'th{background:#e3eaf5;font-weight:700}',
+      'td.right,th.right{text-align:right}td.center,th.center{text-align:center}',
+      '.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:' + z(12) + ';font-weight:700}',
+      '.b-green{background:#e6faf8;color:#065f46}.b-blue{background:#ebf2ff;color:#1e3a8a}.b-orange{background:#fffbeb;color:#7c3a06}.b-red{background:#fef2f2;color:#991b1b}',
+      '[style*="font-size:9px"],[style*="font-size:10px"],[style*="font-size:11px"]{font-size:' + z(13) + '!important}',
+      'svg text[font-size="11"]{font-size:' + z(12.5) + '}svg text[font-size="10"]{font-size:' + z(11.5) + '}',
+      '[style*="color:#94a3b8" i],[style*="color:#64748b" i]{color:#334155!important}',
+      '@media print{body{background:#fff}.slide{box-shadow:none;margin:0;page-break-after:always;width:auto;min-height:0}@page{size:A4 landscape;margin:10mm}.no-print{display:none!important}}'
+    ].join('\n');
+  }
+  // Bilah kontrol di jendela pratinjau cetak (tidak ikut tercetak). Pilihan disimpan di peramban.
+  function printToolbar() {
+    var S = '<scr' + 'ipt>', E = '</scr' + 'ipt>';
+    var btn = 'padding:7px 11px;border:1px solid #94a3b8;border-radius:8px;background:#f1f5f9;color:#0f172a;font:700 14px Arial,sans-serif;cursor:pointer';
+    var opts = Object.keys(FF).map(function (k) { return '<option value="' + k + '">' + ({ arial: 'Arial', verdana: 'Verdana (lebar)', tahoma: 'Tahoma', calibri: 'Calibri', times: 'Times New Roman' })[k] + '</option>'; }).join('');
+    return '<div class="no-print" id="sgxTb" style="position:fixed;bottom:14px;right:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;z-index:999;background:#fff;border:1px solid #94a3b8;border-radius:12px;padding:9px 11px;box-shadow:0 8px 28px rgba(0,0,0,.28);font:14px Arial,sans-serif;color:#0f172a;max-width:96vw">' +
+      '<span style="font-weight:700">Huruf</span><button type="button" id="sgxFsM" style="' + btn + '" aria-label="Perkecil huruf">A−</button><b id="sgxFsV" style="min-width:46px;text-align:center">100%</b>' +
+      '<button type="button" id="sgxFsP" style="' + btn + '" aria-label="Perbesar huruf">A+</button>' +
+      '<select id="sgxFf" style="padding:7px;border:1px solid #94a3b8;border-radius:8px;font:14px Arial,sans-serif" aria-label="Jenis huruf">' + opts + '</select>' +
+      '<button type="button" id="sgxFsR" style="' + btn + '">Atur ulang</button>' +
+      '<button onclick="window.print()" style="padding:9px 18px;background:#1a3d8f;color:#fff;border:none;border-radius:8px;font:700 14px Arial,sans-serif;cursor:pointer">🖨️ Cetak / Simpan PDF</button>' +
+      '<button onclick="window.close()" style="padding:9px 14px;background:#e2e8f0;color:#0f172a;border:none;border-radius:8px;font:14px Arial,sans-serif;cursor:pointer">✕ Tutup</button></div>' +
+      S + '(function(){var F=' + JSON.stringify(FF) + ',K="sg-print-prefs",P={fs:1,ff:"arial"};' +
+      'try{var o=JSON.parse(localStorage.getItem(K)||"null");if(o){if(o.fs>=.8&&o.fs<=1.3)P.fs=o.fs;if(F[o.ff])P.ff=o.ff}}catch(e){}' +
+      'var d=document,r=d.documentElement;function ap(){r.style.setProperty("--fs",P.fs);r.style.setProperty("--ff",F[P.ff]);' +
+      'd.getElementById("sgxFsV").textContent=Math.round(P.fs*100)+"%";d.getElementById("sgxFf").value=P.ff;' +
+      'try{localStorage.setItem(K,JSON.stringify(P))}catch(e){}}' +
+      'function st(x){P.fs=Math.max(.8,Math.min(1.3,Math.round((P.fs+x)*100)/100));ap()}' +
+      'd.getElementById("sgxFsM").onclick=function(){st(-.1)};d.getElementById("sgxFsP").onclick=function(){st(.1)};' +
+      'd.getElementById("sgxFsR").onclick=function(){P={fs:1,ff:"arial"};ap()};' +
+      'd.getElementById("sgxFf").onchange=function(){P.ff=this.value;ap()};ap()})()' + E;
+  }
+  getPrintCSS = printCSS;
+  getSlidePrintCSS = slideCSS;
+
   captureDefaults(); bindCtx();
   Object.assign(window, {
     sgxOpenSign: openSign, sgxLraPilihSign: lraPilihSign, sgxLraTanggalDefault: lraTanggalDefault, sgxLraTanggalValid: lraTanggalValid,
     sgxSignInner: signInner, sgxSignScreen: signScreen, sgxPilihSign: pilihSign, sgxPrevMonthEnd: prevMonthEnd, sgxSignOptionsHTML: signOptionsHTML,
-    sgxSignSelRefresh: signSelRefresh, sgxBulanAktif: bulanAktif, sgxSwitch: switchCtx, sgxCalc: calc
+    sgxSignSelRefresh: signSelRefresh, sgxBulanAktif: bulanAktif, sgxSwitch: switchCtx, sgxCalc: calc, sgxPrintToolbar: printToolbar
   });
 })();
 </script>

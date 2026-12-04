@@ -26,6 +26,13 @@ Yang dilakukan: baris Kinerja dan baris pratinjau Import kini memakai latar meng
 Diukur dengan browser sungguhan (Chromium): sebelum 59 teks berkontras rendah (di bawah 4,5:1), sesudah 0, pada semua menu, semua tahapan, semua jendela dialog, dan setelah mengklik tab/filter; juga di lebar HP 390px. Mode terang tidak memburuk (temuan 19 menjadi 15). Pencetakan memakai halaman putih terpisah sehingga tidak terpengaruh.
 Catatan: mode terang masih punya beberapa teks hijau/kuning di atas putih sekitar 3:1 yang sudah ada sejak versi lama; belum saya ubah karena permintaan ini khusus mode gelap.
 
+## Hasil cetak: huruf lebih besar dan jelas (revisi 3)
+Sebelumnya, saat dicetak isi tabel dipaksa menjadi 10px (sekitar 7,5pt), angka memakai font monospace tipis "DM Mono" yang diunduh dari internet, dan teks keterangan berwarna abu #666 yang pudar di kertas.
+Sekarang (laporan umum: LRA, Anggaran, Realisasi, Rekap, Pencarian, Anggaran Kas; dan slide Laporan Kinerja): isi tabel 10pt (naik sekitar 33%), teks utama 11pt, jenis huruf Arial yang tersedia di semua komputer (tanpa unduhan internet), angka rata dengan lebar sama, teks hitam pekat, garis tabel lebih tegas, teks abu diganti lebih gelap, dan seksi tanda tangan tidak terpotong antar halaman.
+**Bisa disesuaikan di jendela pratinjau cetak** (sebelum tombol Cetak): tombol **A− / A+** (80%–130%) dan pilihan jenis huruf (Arial, Verdana, Tahoma, Calibri, Times New Roman). Pilihan diingat untuk cetak berikutnya; "Atur ulang" mengembalikan standar. Batas 130% karena di atasnya tabel LRA yang lebar melebihi kertas A4 landscape.
+Tidak diubah: **Nota Dinas PPTK/PPK** (sudah Arial 11pt sesuai format surat dinas baku; mengubah ukuran dapat menggeser pagination dokumen resmi). Bila Nota Dinas juga perlu diperbesar, beri tahu saya.
+Diuji di Chromium sungguhan pada kertas A4 landscape (lama vs baru, tampil berdampingan): tidak ada tabel yang melebihi lebar halaman pada ukuran 80%–130% untuk LRA; semua laporan lain diuji pada ukuran standar.
+
 ## Yang perlu Anda ketahui
 - Saya mengujinya dengan simulasi browser + database palsu (80 pemeriksaan lulus, termasuk perbandingan 12 menu dengan versi lama; 1 pemeriksaan pembanding LRA hanya "gagal" karena targetnya terlalu sempit — saya cek manual: selisihnya memang hanya baris A.1 dan baris TOTAL pada kolom Bln Lalu/Bln Ini). **Belum** dilihat di browser sungguhan: periksa tampilan visual, terutama di HP, dan coba cetak LRA sekali.
 - Keamanan sebenarnya ada di **RLS Supabase**, bukan di kode halaman. Jalankan `14_cek_keamanan.sql` secara berkala.
