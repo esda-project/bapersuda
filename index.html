@@ -25324,6 +25324,7 @@ function showPage(page) {
   if (renders[page]) content.innerHTML = renders[page]();
   else content.innerHTML = '<p>Halaman tidak ditemukan.</p>';
   if (page === 'dashboard') initDashboardCharts();
+  if (page === 'realisasi' && Date.now() - realSinkronMs > 10000) setTimeout(() => realMuatUlang(false), 0);
 }
 
 // ========================================
@@ -27477,7 +27478,8 @@ function getRealisasiFilteredForDisplay() {
     if (REAL_FILTER_STATE.pptk) {
       const rPptk = (r.pptk||'').toLowerCase();
       const fPptk = REAL_FILTER_STATE.pptk.toLowerCase();
-      if (!rPptk.includes(fPptk) && !fPptk.includes(rPptk.split(',')[0].trim())) return false;
+      // Transaksi tanpa PPTK tidak boleh ikut terhitung pada PPTK mana pun
+      if (!rPptk || (!rPptk.includes(fPptk) && !fPptk.includes(rPptk.split(',')[0].trim()))) return false;
     }
     return true;
   });
@@ -27508,6 +27510,7 @@ function realApply(key, val) {
   // Refresh hasil tabel
   const el = document.getElementById('realisasiResult');
   if (el) el.innerHTML = buildRealisasiTable();
+  realSegarkanRingkasan();
 }
 
 function realResetFilter() {
@@ -27573,6 +27576,194 @@ function buildRealisasiTable() {
   </div>
 </div>`;
 }
+
+// ============================================================
+// RINGKASAN NOMINAL REALISASI (Input Realisasi)
+// Menghitung SEMUA transaksi yang sudah diinput (SP2D + masih proses), mengikuti filter di atasnya.
+// ============================================================
+const REAL_RINGKAS_DIM = [
+  ['kegiatan','Kegiatan'], ['subKegiatan','Sub Kegiatan'], ['belanja','Belanja'],
+  ['sumberDana','Sumber Dana'], ['pptk','PPTK'], ['metode','Metode Pengadaan'],
+];
+let realRingkasDim = 'kegiatan';
+let realRingkasNilai = [];      // nilai filter per baris tabel (untuk klik baris)
+let realSinkronJam = null, realSinkronMs = 0, realSinkronGagal = false;
+let _realSibuk = 0, _realVersi = 0, _realMemuat = false;
+
+const realKunciPptk = s => normNama(String(s || '').split(',')[0]);
+
+function realAnggaranTersaring() {
+  const f = REAL_FILTER_STATE, lookup = getRealFilterSubKegLookup();
+  return getFilteredAnggaran().filter(a =>
+    (!f.kegiatan    || lookup[a.kode_sub_kegiatan] === f.kegiatan) &&
+    (!f.subKegiatan || a.kode_sub_kegiatan === f.subKegiatan) &&
+    (!f.belanja     || a.kode_belanja === f.belanja) &&
+    (!f.sumberDana  || a.sumber_dana === f.sumberDana) &&
+    (!f.pptk        || realKunciPptk(a.pptk) === realKunciPptk(f.pptk)));
+}
+
+function realHitungRingkasan(dim) {
+  const lookup = getRealFilterSubKegLookup(), namaKeg = {}, namaSub = {}, namaBel = {};
+  MASTER.programKegSubkeg.forEach(m => { namaKeg[m.kode_kegiatan] = m.kegiatan; namaSub[m.kode_sub_kegiatan] = m.sub_kegiatan; });
+  STATE.anggaran.forEach(a => {
+    if (a.kegiatan) namaKeg[a.kode_kegiatan] = a.kegiatan;
+    if (a.sub_kegiatan) namaSub[a.kode_sub_kegiatan] = a.sub_kegiatan;
+    if (a.nama_belanja) namaBel[a.kode_belanja] = a.nama_belanja;
+  });
+  // [kunci, label, kode, nilaiFilter]
+  const info = x => {
+    if (dim === 'kegiatan')    { const k = lookup[x.kode_sub_kegiatan] || x.kode_kegiatan || ''; return [k, namaKeg[k] || k, k, k]; }
+    if (dim === 'subKegiatan') { const k = x.kode_sub_kegiatan || ''; return [k, namaSub[k] || k, k, k]; }
+    if (dim === 'belanja')     { const k = x.kode_belanja || ''; return [k, namaBel[k] || x.nama_belanja || k, k, k]; }
+    if (dim === 'sumberDana')  { const k = x.sumber_dana || ''; return [k, k, '', k]; }
+    if (dim === 'pptk')        { return [realKunciPptk(x.pptk), x.pptk || '', '', x.pptk || '']; }
+    const m = x.metode_pemilihan || ''; return [m, m, '', m];
+  };
+  const peta = new Map();
+  const ambil = x => {
+    const [kunci, label, kode, nilai] = info(x);
+    if (!peta.has(kunci)) peta.set(kunci, {label: label || '(Belum diisi)', kode, nilai, n:0, sp2d:0, proses:0, total:0, pagu:0});
+    return peta.get(kunci);
+  };
+  // Pagu hanya melekat pada anggaran; Metode Pengadaan tidak punya pagu.
+  const adaPagu = dim !== 'metode' && !REAL_FILTER_STATE.metode;
+  if (adaPagu) realAnggaranTersaring().forEach(a => { ambil(a).pagu += getPagu(a); });
+  const tx = getRealisasiFilteredForDisplay();
+  const jumlah = {n:0, sp2d:0, proses:0, total:0};
+  tx.forEach(r => {
+    const nom = Number(r.nominal) || 0, kolom = r.tanggal_sp2d ? 'sp2d' : 'proses';
+    [ambil(r), jumlah].forEach(o => { o.n++; o[kolom] += nom; o.total += nom; });
+  });
+  const baris = [...peta.values()].sort((a, b) => b.total - a.total || b.pagu - a.pagu);
+  return {baris, jumlah, adaPagu, pagu: adaPagu ? baris.reduce((s, b) => s + b.pagu, 0) : 0};
+}
+
+function buildRingkasanReal() {
+  const dim = realRingkasDim, {baris, jumlah, adaPagu, pagu} = realHitungRingkasan(dim);
+  const label = REAL_RINGKAS_DIM.find(d => d[0] === dim)[1];
+  const sisa = pagu - jumlah.total;
+  const warnaSisa = v => v < 0 ? 'var(--c-danger)' : 'inherit';
+  const pct = (a, b) => b > 0 ? (a / b * 100).toFixed(1) + '%' : '-';
+  realRingkasNilai = baris.map(b => b.nilai);
+
+  const kartu = [
+    ['Total Sudah Diinput', jumlah.total, `${jumlah.n} transaksi`, 'blue'],
+    ['Sudah SP2D', jumlah.sp2d, pct(jumlah.sp2d, jumlah.total) + ' dari total input', 'green'],
+    ['Masih Proses (belum SP2D)', jumlah.proses, pct(jumlah.proses, jumlah.total) + ' dari total input', 'orange'],
+    ...(adaPagu ? [['Sisa Pagu', sisa, `Pagu ${STATE.tahapan}: ${fmt(pagu)}`, 'purple']] : []),
+  ].map(([l, v, k, c]) => `<div class="stat-card ${c}" style="padding:12px">
+      <div class="stat-label">${l}</div>
+      <div class="stat-value" style="font-size:17px;color:${warnaSisa(v)}">${fmt(v)}</div>
+      <div style="font-size:11px;color:var(--c-text-muted)">${escHtml(k)}</div></div>`).join('');
+
+  const tab = REAL_RINGKAS_DIM.map(([k, l]) =>
+    `<button class="btn btn-sm ${k === dim ? 'btn-blue' : 'btn-outline'}" aria-pressed="${k === dim}" onclick="realPilihRingkas('${k}')">${l}</button>`).join('');
+
+  const angka = (v, extra) => `<td class="right mono" style="font-size:12px;white-space:nowrap;${extra || ''}">${fmt(v)}</td>`;
+  const rows = baris.map((b, i) => `<tr ${b.nilai ? `style="cursor:pointer" title="Klik untuk menyaring transaksi" onclick="realSaringDariRingkas(${i})"` : ''}>
+      <td style="font-size:12px;min-width:220px">${b.kode ? `<div class="mono" style="font-size:10px;color:var(--c-text-muted)">${escHtml(b.kode)}</div>` : ''}${escHtml(b.label)}</td>
+      <td class="center">${b.n}</td>
+      ${angka(b.sp2d)}${angka(b.proses)}${angka(b.total, 'font-weight:700')}
+      ${adaPagu ? angka(b.pagu) + angka(b.pagu - b.total, 'color:' + warnaSisa(b.pagu - b.total)) + `<td class="center">${pct(b.total, b.pagu)}</td>`
+                : `<td class="center">${pct(b.total, jumlah.total)}</td>`}
+    </tr>`).join('') || `<tr><td colspan="${adaPagu ? 8 : 6}" class="center">Belum ada data</td></tr>`;
+
+  const status = realSinkronGagal ? '⚠️ Gagal memperbarui, angka mungkin belum terbaru'
+    : realSinkronJam ? 'Diperbarui ' + realSinkronJam : 'Otomatis diperbarui tiap 30 detik';
+
+  return `
+<div class="table-wrap" style="margin-bottom:12px">
+  <div class="table-toolbar">
+    <h4>💰 Ringkasan Nominal Realisasi (Rp)</h4>
+    <div class="toolbar-right" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span id="realStatusSinkron" style="font-size:11px;color:var(--c-text-muted)">${status}</span>
+      <button class="btn btn-sm btn-outline" onclick="realMuatUlang(true)">↻ Perbarui</button>
+    </div>
+  </div>
+  <div style="padding:12px 14px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px">${kartu}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${tab}</div>
+  </div>
+  <div class="table-scroll" id="realRingkasScroll" style="max-height:340px">
+    <table>
+      <thead><tr><th>${label}</th><th class="center">Transaksi</th><th class="right">Sudah SP2D</th><th class="right">Proses</th><th class="right">Total Input</th>${
+        adaPagu ? '<th class="right">Pagu</th><th class="right">Sisa</th><th class="center">% Input</th>' : '<th class="center">% dari Total</th>'}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+</div>`;
+}
+
+function realSegarkanRingkasan() {
+  const el = document.getElementById('realisasiRingkasan');
+  if (!el) return;
+  const s = document.getElementById('realRingkasScroll'), atas = s ? s.scrollTop : 0, kiri = s ? s.scrollLeft : 0;
+  el.innerHTML = buildRingkasanReal();
+  const baru = document.getElementById('realRingkasScroll');
+  if (baru) { baru.scrollTop = atas; baru.scrollLeft = kiri; }
+}
+
+function realPilihRingkas(dim) { realRingkasDim = dim; document.getElementById('realisasiRingkasan').innerHTML = buildRingkasanReal(); }
+
+function realSaringDariRingkas(i) {
+  const key = realRingkasDim;
+  let nilai = realRingkasNilai[i];
+  if (!nilai) return;
+  if (key === 'pptk') nilai = getRealFilterOptions().pptks.find(p => realKunciPptk(p) === realKunciPptk(nilai)) || nilai;
+  REAL_FILTER_STATE[key] = nilai;
+  if (key === 'kegiatan')    { REAL_FILTER_STATE.subKegiatan = ''; REAL_FILTER_STATE.belanja = ''; }
+  if (key === 'subKegiatan') { REAL_FILTER_STATE.belanja = ''; }
+  showPage('realisasi');
+}
+
+// ---- Pembaruan realtime: ambil ulang transaksi (termasuk input pengguna lain) tanpa muat ulang halaman ----
+function realSedangMengisi() { return !!(document.querySelector('.modal-overlay.open') || document.getElementById('sgImp')); }
+
+async function realMuatUlang(manual) {
+  if (!sbClient || !STATE.user || STATE.currentPage !== 'realisasi') return;
+  if (_realMemuat || _realSibuk || realSedangMengisi() || (!manual && document.hidden)) return;
+  _realMemuat = true;
+  const tahun = STATE.tahun, versi = _realVersi;
+  try {
+    const res = await sbFetchAllAktif('realisasi', q => q.eq('tahun', tahun), ['id']);
+    if (res.error) throw res.error;
+    // Batalkan bila selama memuat ada simpan/hapus, form dibuka, tahun diganti, atau sudah keluar
+    if (!STATE.user || tahun !== STATE.tahun || versi !== _realVersi || _realSibuk || realSedangMengisi()) return;
+    const sidik = arr => JSON.stringify([...arr].sort((a, b) => String(a.id).localeCompare(String(b.id)))
+      .map(r => [r.id, r.tanggal, r.tanggal_sp2d || '', r.uraian || '', r.kode_rekening, Number(r.nominal), r.pptk || '', r.sumber_dana, r.metode_pemilihan || '']));
+    const berubah = sidik(res.data) !== sidik(STATE.realisasi);
+    realSinkronJam = new Date().toLocaleTimeString('id-ID'); realSinkronMs = Date.now(); realSinkronGagal = false;
+    if (STATE.currentPage !== 'realisasi') { if (berubah) STATE.realisasi = res.data; return; }
+    if (berubah) {
+      STATE.realisasi = res.data;
+      const cari = document.querySelector('#realisasiResult .search-input');
+      const teks = cari ? cari.value : '', fokus = cari && document.activeElement === cari;
+      const el = document.getElementById('realisasiResult');
+      if (el) el.innerHTML = buildRealisasiTable();
+      const baru = document.querySelector('#realisasiResult .search-input');
+      if (baru && teks) { baru.value = teks; filterRealisasi(teks); }
+      if (baru && fokus) baru.focus();
+      if (typeof aturModeBacaSaja === 'function') aturModeBacaSaja();
+    }
+    realSegarkanRingkasan();
+    if (manual) showToast('Data realisasi diperbarui');
+  } catch (e) {
+    console.error('Gagal memperbarui realisasi:', e);
+    realSinkronGagal = true; realSegarkanRingkasan();
+  } finally { _realMemuat = false; }
+}
+
+// Tandai proses tulis agar pembaruan otomatis tidak menimpa data yang sedang disimpan/dihapus
+(function () {
+  const bungkus = fn => async function (...args) {
+    _realSibuk++; _realVersi++;
+    try { return await fn.apply(this, args); } finally { _realSibuk--; _realVersi++; }
+  };
+  saveRealisasiToSupabase = bungkus(saveRealisasiToSupabase);
+  deleteRealisasiFromSupabase = bungkus(deleteRealisasiFromSupabase);
+})();
+setInterval(() => realMuatUlang(false), 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) realMuatUlang(false); });
 
 function renderRealisasi() {
   const {kegiatans, subKegiatans, belanjas, sumberDanas, pptks} = getRealFilterOptions();
@@ -27648,6 +27839,8 @@ ${isUserPPTK() ? `<div class="section-card" style="padding:10px 14px;margin-bott
 
   </div>
 </div>
+
+<div id="realisasiRingkasan">${buildRingkasanReal()}</div>
 
 <div id="realisasiResult">${buildRealisasiTable()}</div>`;
 }
@@ -29490,7 +29683,8 @@ function getRealisasiFiltered(ignoreMetode) {
       // pptk di realisasi bisa "NAMA, NIP" — match partial
       const rPptk = (r.pptk||'').toLowerCase();
       const fPptk = CARI_STATE.pptk.toLowerCase();
-      if (!rPptk.includes(fPptk) && !fPptk.includes(rPptk.split(',')[0].trim())) return false;
+      // Transaksi tanpa PPTK tidak boleh ikut terhitung pada PPTK mana pun
+      if (!rPptk || (!rPptk.includes(fPptk) && !fPptk.includes(rPptk.split(',')[0].trim()))) return false;
     }
     // Filter tanggal SP2D
     if (CARI_STATE.tglDari   && r.tanggal_sp2d && r.tanggal_sp2d < CARI_STATE.tglDari)   return false;
