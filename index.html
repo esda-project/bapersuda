@@ -24143,6 +24143,10 @@ tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--sgx-signal-2)}
       <div class="nav-item" onclick="showPage('notaPPK')" id="nav-notaPPK" data-label="Nota Dinas PPK">
         <span class="icon">📋</span> Nota Dinas PPK
       </div>
+      <div class="nav-section abs-only" style="display:none">Absensi Kebersihan</div>
+      <div class="nav-item abs-only" style="display:none" onclick="showPage('absHarian')" id="nav-absHarian" data-label="Absen Harian"><span class="icon">🧹</span> Absen Harian</div>
+      <div class="nav-item abs-only" style="display:none" onclick="showPage('absRekap')" id="nav-absRekap" data-label="Rekap & Laporan"><span class="icon">🧾</span> Rekap &amp; Laporan</div>
+      <div class="nav-item abs-only" style="display:none" onclick="showPage('absKontrak')" id="nav-absKontrak" data-label="Kontrak Penyedia"><span class="icon">📑</span> Kontrak Penyedia</div>
       <div class="nav-section">Admin</div>
       <div class="nav-item" onclick="showPage('pengguna')" id="nav-pengguna" data-label="Pengguna">
         <span class="icon">👥</span> Pengguna
@@ -25163,7 +25167,7 @@ function updateSidebar() {
   const u = STATE.user;
   document.getElementById('sbAvatar').textContent = u.nama.charAt(0).toUpperCase();
   document.getElementById('sbUserName').textContent = u.nama;
-  const roleLabels = {admin:'Administrator', input:'Operator', view:'Viewer', kpa:'KPA / PPK'};
+  const roleLabels = {admin:'Administrator', input:'Operator', view:'Viewer', kpa:'KPA / PPK', penyedia:'Penyedia Jasa'};
   document.getElementById('sbUserRole').textContent = roleLabels[u.role] || u.role;
   document.getElementById('sbTahun').textContent = 'TA: ' + STATE.tahun;
   document.getElementById('sbTahapan').textContent = 'Tahapan: ' + STATE.tahapan;
@@ -25265,6 +25269,9 @@ function getFilteredAnggaranForKas() {
 
 
 const PAGE_META = {
+  absHarian: {title:'Absen Harian',sub:'Absensi, laporan kinerja harian dan dokumentasi jasa tenaga kebersihan'},
+  absRekap: {title:'Rekap & Laporan Absensi',sub:'Rekap bulanan, alur verifikasi, BAPHP dan cetak laporan kinerja'},
+  absKontrak: {title:'Kontrak Penyedia',sub:'Data paket e-Purchasing, penyedia, PPTK dan PPK'},
   dashboard: {title:'Dashboard',sub:'Ringkasan anggaran dan realisasi SKPD'},
   anggaran: {title:'Input Anggaran',sub:'Kelola data pagu anggaran SKPD'},
   kas: {title:'Anggaran Kas',sub:'Rencana penyerapan anggaran per bulan'},
@@ -25280,6 +25287,8 @@ const PAGE_META = {
 };
 
 function showPage(page) {
+  if (STATE.user && STATE.user.role === 'penyedia' && !/^abs/.test(page)) page = 'absHarian';
+  if (/^abs/.test(page) && window.absBoleh && !absBoleh(page)) { showToast('Akses ditolak.', 'error'); return; }
   // Guard: halaman Pengguna hanya untuk admin
   if (page === 'pengguna' && STATE.user && STATE.user.role !== 'admin') {
     showToast('Akses ditolak. Halaman Pengguna hanya untuk Administrator.', 'error');
@@ -25320,6 +25329,9 @@ function showPage(page) {
     cari: renderCari,
     notaPPTK: renderNotaPPTK,
     notaPPK:  renderNotaPPK,
+    absHarian: () => renderAbsHarian(),
+    absRekap: () => renderAbsRekap(),
+    absKontrak: () => renderAbsKontrak(),
   };
   if (renders[page]) content.innerHTML = renders[page]();
   else content.innerHTML = '<p>Halaman tidak ditemukan.</p>';
@@ -30263,8 +30275,15 @@ async function sgEnterApp(prof, pulihSesi) {
   document.getElementById('loginPass').value = '';
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('app').classList.add('visible');
-  updateSidebar(); showPage('dashboard'); startClock();
+  updateSidebar(); startClock();
+  if (prof.role === 'penyedia') {
+    await absInit(); showPage('absHarian');
+    if (prof.must_change_password) openGantiPassword(true);
+    return;
+  }
+  showPage('dashboard');
   await loadDataFromSupabase(); await ndLoadSupabase(); showPage('dashboard');
+  if (window.absInit) absInit();
   if (prof.must_change_password) openGantiPassword(true);
 }
 
@@ -35443,5 +35462,6 @@ async function sgRwBatal(id) {
   });
 })();
 </script>
+<script src="modul-absensi.js"></script>
 </body>
 </html>
